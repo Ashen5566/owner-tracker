@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>屋主拜訪與開發信件追蹤系統</title>
+
+  <!-- PWA 與 iOS 主畫面獨立程式設定 -->
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="屋主追蹤" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="manifestLink" rel="manifest" href="" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f3f4f6;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .card-hover {
+      transition: all 0.2s ease-in-out;
+    }
+    .card-hover:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="text-gray-800 antialiased min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center space-x-3 min-w-0">
+        <div class="bg-blue-600 p-2 rounded-lg flex-shrink-0">
+          <i class="fa-solid fa-house-chimney-user text-xl text-white"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-xl font-bold tracking-wide truncate">屋主拜訪與開發信件追蹤系統</h1>
+          <p class="text-xs text-slate-400 hidden md:block">開發進度分類、拜訪與寄信次數累計管理</p>
+        </div>
+      </div>
+      
+      <div class="flex items-center space-x-1.5 sm:space-x-2 flex-shrink-0">
+        <input type="file" id="jsonFileInput" accept=".json,application/json" class="hidden" onchange="handleJSONFileSelect(event)">
+
+        <button onclick="exportToJSON()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center space-x-1.5 border border-slate-600" title="下載 JSON 完整備份檔（可轉移至其他手機或電腦）">
+          <i class="fa-solid fa-download"></i>
+          <span class="hidden sm:inline">備份 JSON</span>
+        </button>
+
+        <button onclick="triggerJSONImport()" class="bg-slate-800 hover:bg-slate-700 text-emerald-300 px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center space-x-1.5 border border-slate-600" title="從 JSON 備份檔匯入還原資料">
+          <i class="fa-solid fa-upload"></i>
+          <span class="hidden sm:inline">匯入 JSON</span>
+        </button>
+
+        <button onclick="exportToCSV()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center space-x-1.5 border border-slate-600" title="匯出為 Excel CSV 檔案">
+          <i class="fa-solid fa-file-export"></i>
+          <span class="hidden lg:inline">匯出 CSV</span>
+        </button>
+
+        <button onclick="openModal()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition flex items-center space-x-1.5">
+          <i class="fa-solid fa-plus"></i>
+          <span>新增屋主</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    
+    <!-- 數據統計儀表板 (6格分類) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div onclick="setFilter('ALL')" id="stat-ALL" class="stat-card cursor-pointer bg-white p-4 rounded-xl shadow-sm border-2 border-blue-500 transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-medium text-gray-500">總屋主名單</span>
+          <span class="p-1.5 bg-slate-100 text-slate-600 rounded-lg"><i class="fa-solid fa-users text-sm"></i></span>
+        </div>
+        <p class="text-2xl font-bold text-gray-800 mt-1" id="count-ALL">0</p>
+        <p class="text-[11px] text-gray-400 mt-1" id="total-interactions">累計 0 訪 / 0 信</p>
+      </div>
+
+      <div onclick="setFilter('TO_VISIT')" id="stat-TO_VISIT" class="stat-card cursor-pointer bg-white p-4 rounded-xl shadow-sm border-2 border-transparent hover:border-amber-300 transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-medium text-gray-500">待拜訪</span>
+          <span class="p-1.5 bg-amber-100 text-amber-600 rounded-lg"><i class="fa-solid fa-person-walking text-sm"></i></span>
+        </div>
+        <p class="text-2xl font-bold text-amber-600 mt-1" id="count-TO_VISIT">0</p>
+        <p class="text-[11px] text-amber-600/70 mt-1">尚未首次接觸</p>
+      </div>
+
+      <div onclick="setFilter('VISITED')" id="stat-VISITED" class="stat-card cursor-pointer bg-white p-4 rounded-xl shadow-sm border-2 border-transparent hover:border-emerald-300 transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-medium text-gray-500">已拜訪</span>
+          <span class="p-1.5 bg-emerald-100 text-emerald-600 rounded-lg"><i class="fa-solid fa-handshake text-sm"></i></span>
+        </div>
+        <p class="text-2xl font-bold text-emerald-600 mt-1" id="count-VISITED">0</p>
+        <p class="text-[11px] text-emerald-600/70 mt-1">已完成面訪接觸</p>
+      </div>
+
+      <div onclick="setFilter('REVISIT')" id="stat-REVISIT" class="stat-card cursor-pointer bg-white p-4 rounded-xl shadow-sm border-2 border-transparent hover:border-purple-300 transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-medium text-gray-500">可再次拜訪</span>
+          <span class="p-1.5 bg-purple-100 text-purple-600 rounded-lg"><i class="fa-solid fa-rotate-right text-sm"></i></span>
+        </div>
+        <p class="text-2xl font-bold text-purple-600 mt-1" id="count-REVISIT">0</p>
+        <p class="text-[11px] text-purple-600/70 mt-1">重點二次跟進</p>
+      </div>
+
+      <div onclick="setFilter('TO_MAIL')" id="stat-TO_MAIL" class="stat-card cursor-pointer bg-white p-4 rounded-xl shadow-sm border-2 border-transparent hover:border-sky-300 transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-medium text-gray-500">寄信 (待寄)</span>
+          <span class="p-1.5 bg-sky-100 text-sky-600 rounded-lg"><i class="fa-solid fa-envelope text-sm"></i></span>
+        </div>
+        <p class="text-2xl font-bold text-sky-600 mt-1" id="count-TO_MAIL">0</p>
+        <p class="text-[11px] text-sky-600/70 mt-1">準備寄發開發信</p>
+      </div>
+
+      <div onclick="setFilter('MAILED')" id="stat-MAILED" class="stat-card cursor-pointer bg-white p-4 rounded-xl shadow-sm border-2 border-transparent hover:border-indigo-300 transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-medium text-gray-500">已寄信</span>
+          <span class="p-1.5 bg-indigo-100 text-indigo-600 rounded-lg"><i class="fa-solid fa-paper-plane text-sm"></i></span>
+        </div>
+        <p class="text-2xl font-bold text-indigo-600 mt-1" id="count-MAILED">0</p>
+        <p class="text-[11px] text-indigo-600/70 mt-1">開發信已投遞</p>
+      </div>
+    </section>
+
+    <!-- 搜尋與篩選控制列 -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+        <button onclick="setFilter('ALL')" data-filter="ALL" class="filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-blue-600 text-white transition">
+          全部名單
+        </button>
+        <button onclick="setFilter('TO_VISIT')" data-filter="TO_VISIT" class="filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+          <i class="fa-solid fa-person-walking mr-1 text-amber-600"></i>待拜訪
+        </button>
+        <button onclick="setFilter('VISITED')" data-filter="VISITED" class="filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+          <i class="fa-solid fa-handshake mr-1 text-emerald-600"></i>已拜訪
+        </button>
+        <button onclick="setFilter('REVISIT')" data-filter="REVISIT" class="filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+          <i class="fa-solid fa-rotate-right mr-1 text-purple-600"></i>可再次拜訪
+        </button>
+        <button onclick="setFilter('TO_MAIL')" data-filter="TO_MAIL" class="filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+          <i class="fa-solid fa-envelope mr-1 text-sky-600"></i>寄信 (待寄)
+        </button>
+        <button onclick="setFilter('MAILED')" data-filter="MAILED" class="filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+          <i class="fa-solid fa-paper-plane mr-1 text-indigo-600"></i>已寄信
+        </button>
+      </div>
+
+      <div class="relative w-full lg:w-72 flex-shrink-0">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+          <i class="fa-solid fa-magnifying-glass text-gray-400"></i>
+        </div>
+        <input type="text" id="searchInput" oninput="handleSearch(this.value)" placeholder="搜尋屋主姓名、社區、地址、電話..." class="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+        <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600">
+          <i class="fa-solid fa-circle-xmark"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- 屋主卡片列表區 -->
+    <section id="ownerListContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    </section>
+
+    <!-- 空狀態提示 -->
+    <div id="emptyState" class="hidden bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
+      <div class="mx-auto w-16 h-16 bg-gray-100 text-gray-400 rounded-full flex items-center justify-center mb-4">
+        <i class="fa-solid fa-folder-open text-2xl"></i>
+      </div>
+      <h3 class="text-lg font-semibold text-gray-800">目前沒有符合條件的屋主紀錄</h3>
+      <p class="text-sm text-gray-500 mt-1 mb-5">您可以點擊上方「新增屋主」建立第一筆開發名單，或使用「匯入 JSON」還原備份資料。</p>
+      <button onclick="resetFilters()" class="bg-blue-50 text-blue-600 hover:bg-blue-100 px-4 py-2 rounded-lg text-sm font-medium transition">
+        顯示全部名單
+      </button>
+    </div>
+
+  </main>
+
+  <!-- 新增 / 編輯屋主 Modal 彈窗 -->
+  <div id="ownerModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden transform transition-all max-h-[92vh] flex flex-col">
+      <div class="px-6 py-4 bg-slate-50 border-b border-gray-200 flex items-center justify-between flex-shrink-0">
+        <h2 id="modalTitle" class="text-lg font-bold text-gray-800">新增屋主紀錄</h2>
+        <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg transition">
+          <i class="fa-solid fa-xmark text-xl"></i>
+        </button>
+      </div>
+      
+      <form id="ownerForm" onsubmit="saveOwner(event)" class="p-6 space-y-4 overflow-y-auto">
+        <input type="hidden" id="ownerId">
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">屋主姓名 / 稱呼 <span class="text-red-500">*</span></label>
+            <input type="text" id="ownerName" required placeholder="例如：陳先生、林小姐" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">聯絡電話</label>
+            <input type="tel" id="ownerPhone" placeholder="例如：0912-345-678" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">社區 / 建案名稱</label>
+            <input type="text" id="communityName" placeholder="例如：遠雄文華匯" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">開發分類狀態 <span class="text-red-500">*</span></label>
+            <select id="ownerStatus" onchange="handleStatusSelectChange()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+              <option value="TO_VISIT">待拜訪</option>
+              <option value="VISITED">已拜訪</option>
+              <option value="REVISIT">可再次拜訪</option>
+              <option value="TO_MAIL">寄信 (待寄信)</option>
+              <option value="MAILED">已寄信</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">物件 / 寄信地址 <span class="text-red-500">*</span></label>
+          <input type="text" id="ownerAddress" required placeholder="例如：高雄市三民區建工路100號12樓" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1.5">
+              <i class="fa-solid fa-shoe-prints text-emerald-600 mr-1"></i>累計拜訪次數
+            </label>
+            <div class="flex items-center">
+              <button type="button" onclick="adjustFormCount('visitCount', -1)" class="w-8 h-8 rounded-l-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100 font-bold">-</button>
+              <input type="number" id="visitCount" min="0" value="0" class="w-full h-8 text-center border-y border-gray-300 text-sm font-bold text-gray-800 outline-none">
+              <button type="button" onclick="adjustFormCount('visitCount', 1)" class="w-8 h-8 rounded-r-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100 font-bold">+</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1.5">
+              <i class="fa-solid fa-envelope-open-text text-indigo-600 mr-1"></i>累計寄信次數
+            </label>
+            <div class="flex items-center">
+              <button type="button" onclick="adjustFormCount('mailCount', -1)" class="w-8 h-8 rounded-l-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100 font-bold">-</button>
+              <input type="number" id="mailCount" min="0" value="0" class="w-full h-8 text-center border-y border-gray-300 text-sm font-bold text-gray-800 outline-none">
+              <button type="button" onclick="adjustFormCount('mailCount', 1)" class="w-8 h-8 rounded-r-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100 font-bold">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">最近拜訪日期</label>
+            <input type="date" id="visitDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">最近寄信日期</label>
+            <input type="date" id="mailDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">開發紀錄 / 屋主反應備註</label>
+          <textarea id="ownerNotes" rows="3" placeholder="記錄屋主售屋意願、價格期待、管理室規定、下次再訪時間或開發信件內容..." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"></textarea>
+        </div>
+
+        <div class="pt-3 flex items-center justify-end space-x-3 border-t border-gray-100">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition">
+            取消
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition">
+            儲存紀錄
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 刪除確認彈窗 -->
+  <div id="deleteModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 text-center">
+      <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+        <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+      </div>
+      <h3 class="text-lg font-bold text-gray-800">確定刪除此屋主紀錄？</h3>
+      <p class="text-sm text-gray-500 mt-1 mb-6">刪除後將無法復原，請確認是否要移除此筆資料。</p>
+      <div class="flex space-x-3 justify-center">
+        <button onclick="closeDeleteModal()" class="flex-1 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition">
+          取消
+        </button>
+        <button id="confirmDeleteBtn" class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition">
+          確定刪除
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JSON 匯入模式選擇彈窗 -->
+  <div id="importModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+      <div class="flex items-center space-x-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid fa-file-import text-lg"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-bold text-gray-800">匯入 JSON 備份資料</h3>
+          <p class="text-xs text-gray-500" id="importSummaryText">已讀取備份檔案</p>
+        </div>
+      </div>
+
+      <p class="text-sm text-gray-600 mb-5 leading-relaxed">
+        請選擇您要如何處理目前設備上的現有資料（目前共有 <strong id="currentCountText">0</strong> 筆）：
+      </p>
+
+      <div class="space-y-2.5 mb-5">
+        <button onclick="executeJSONImport('MERGE')" class="w-full text-left p-3.5 rounded-xl border-2 border-blue-100 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 transition group">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm text-blue-900"><i class="fa-solid fa-code-merge mr-1.5 text-blue-600"></i>合併匯入（保留現有名單）</span>
+            <span class="text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full">推薦</span>
+          </div>
+          <p class="text-xs text-gray-600 mt-1">保留本機現有資料，新增備份檔中的新名單（相同 ID 則更新為匯入版本）。</p>
+        </button>
+
+        <button onclick="executeJSONImport('REPLACE')" class="w-full text-left p-3.5 rounded-xl border-2 border-amber-100 hover:border-amber-500 bg-amber-50/40 hover:bg-amber-50 transition">
+          <div class="font-bold text-sm text-amber-900"><i class="fa-solid fa-arrows-rotate mr-1.5 text-amber-600"></i>完全覆蓋還原</div>
+          <p class="text-xs text-gray-600 mt-1">清空本機所有現有紀錄，完全替換為此備份檔的內容（適合換新設備）。</p>
+        </button>
+      </div>
+
+      <div class="flex justify-end">
+        <button onclick="closeImportModal()" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 transition">
+          取消匯入
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提示訊息 Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center space-x-2 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+    <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toastMessage">操作成功</span>
+  </div>
+
+  <script>
+    // ================= 動態產生 iOS 主畫面圖示與 PWA Manifest =================
+    function setupPWAAssets() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // 深藍底色
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 藍色徽章圓角方塊
+      ctx.fillStyle = '#2563eb';
+      const pad = 64;
+      const size = 512 - pad * 2;
+      const radius = 96;
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, size, size, radius);
+      ctx.fill();
+
+      // 白色簡約屋頂與屋身圖示
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = 28;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      ctx.beginPath();
+      ctx.moveTo(148, 256);
+      ctx.lineTo(256, 156);
+      ctx.lineTo(364, 256);
+      ctx.stroke();
+
+      ctx.strokeRect(178, 256, 156, 118);
+
+      const iconDataUrl = canvas.toDataURL('image/png');
+      const appleTouchIcon = document.getElementById('appleTouchIcon');
+      if (appleTouchIcon) {
+        appleTouchIcon.href = iconDataUrl;
+      }
+
+      const manifestObj = {
+        name: '屋主拜訪與開發信件追蹤系統',
+        short_name: '屋主追蹤',
+        start_url: './',
+        display: 'standalone',
+        background_color: '#f3f4f6',
+        theme_color: '#0f172a',
+        icons: [
+          {
+            src: iconDataUrl,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable'
+          }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      const manifestLink = document.getElementById('manifestLink');
+      if (manifestLink) {
+        manifestLink.href = manifestUrl;
+      }
+    }
+
+    const STATUS_CONFIG = {
+      TO_VISIT: {
+        label: '待拜訪',
+        badgeBg: 'bg-amber-100 text-amber-800 border-amber-200',
+        borderTop: 'border-t-4 border-t-amber-500',
+        icon: 'fa-person-walking'
+      },
+      VISITED: {
+        label: '已拜訪',
+        badgeBg: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        borderTop: 'border-t-4 border-t-emerald-500',
+        icon: 'fa-handshake'
+      },
+      REVISIT: {
+        label: '可再次拜訪',
+        badgeBg: 'bg-purple-100 text-purple-800 border-purple-200',
+        borderTop: 'border-t-4 border-t-purple-500',
+        icon: 'fa-rotate-right'
+      },
+      TO_MAIL: {
+        label: '寄信 (待寄)',
+        badgeBg: 'bg-sky-100 text-sky-800 border-sky-200',
+        borderTop: 'border-t-4 border-t-sky-500',
+        icon: 'fa-envelope'
+      },
+      MAILED: {
+        label: '已寄信',
+        badgeBg: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+        borderTop: 'border-t-4 border-t-indigo-500',
+        icon: 'fa-paper-plane'
+      }
+    };
+
+    const STORAGE_KEY = 'owner_visit_mail_tracker_v2';
+    let owners = [];
+    let currentFilter = 'ALL';
+    let searchQuery = '';
+    let ownerIdToDelete = null;
+    let pendingImportData = null;
+
+    function getTodayDateString() {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        "'": '&#39;',
+        '"': '&quot;'
+      }[tag]));
+    }
+
+    function normalizeOwnerRecord(o, fallbackIndex = 0) {
+      const validStatuses = Object.keys(STATUS_CONFIG);
+      const status = validStatuses.includes(o.status) ? o.status : 'TO_VISIT';
+      return {
+        id: o.id ? String(o.id) : `${Date.now()}_${fallbackIndex}`,
+        name: String(o.name || '未命名屋主').trim(),
+        phone: String(o.phone || '').trim(),
+        community: String(o.community || '').trim(),
+        address: String(o.address || '').trim(),
+        status: status,
+        visitCount: typeof o.visitCount === 'number' && o.visitCount >= 0 ? o.visitCount : (Number(o.visitCount) || (status === 'VISITED' ? 1 : 0)),
+        mailCount: typeof o.mailCount === 'number' && o.mailCount >= 0 ? o.mailCount : (Number(o.mailCount) || (status === 'MAILED' ? 1 : 0)),
+        visitDate: String(o.visitDate || '').trim(),
+        mailDate: String(o.mailDate || '').trim(),
+        notes: String(o.notes || '').trim(),
+        updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : Date.now()
+      };
+    }
+
+    function initData() {
+      setupPWAAssets();
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          owners = Array.isArray(parsed) ? parsed.map((o, idx) => normalizeOwnerRecord(o, idx)) : [];
+        } catch (e) {
+          owners = [];
+        }
+      } else {
+        const today = getTodayDateString();
+        owners = [
+          {
+            id: '101',
+            name: '王大明 先生',
+            phone: '0912-345-678',
+            community: '美術帝國',
+            address: '高雄市鼓山區美術東二路88號15樓',
+            status: 'TO_VISIT',
+            visitCount: 0,
+            mailCount: 0,
+            visitDate: '',
+            mailDate: '',
+            notes: '管理員表示屋主週末下午較常在家，建議週六下午前往拜訪。',
+            updatedAt: Date.now()
+          },
+          {
+            id: '102',
+            name: '林淑芬 小姐',
+            phone: '0928-765-432',
+            community: '皇苑國際館',
+            address: '高雄市鼓山區明誠四路120號8樓',
+            status: 'REVISIT',
+            visitCount: 1,
+            mailCount: 1,
+            visitDate: today,
+            mailDate: today,
+            notes: '上次面談屋主態度親切，表示年底有換屋打算，下個月可再次拜訪提供最新實價登錄行情。',
+            updatedAt: Date.now() - 10000
+          },
+          {
+            id: '103',
+            name: '張建國 先生',
+            phone: '0933-111-222',
+            community: '京城凱悅',
+            address: '高雄市前金區民生二路202號21樓',
+            status: 'TO_MAIL',
+            visitCount: 1,
+            mailCount: 0,
+            visitDate: today,
+            mailDate: '',
+            notes: '按電鈴不在家，管理室不開放上樓，改寄手寫開發信與社區成交行情表。',
+            updatedAt: Date.now() - 20000
+          },
+          {
+            id: '104',
+            name: '陳雅婷 小姐',
+            phone: '',
+            community: '農十六特區透天',
+            address: '高雄市鼓山區神農路55號',
+            status: 'MAILED',
+            visitCount: 0,
+            mailCount: 2,
+            visitDate: '',
+            mailDate: today,
+            notes: '已投遞第二封開發信（附近期同路段成交案例），預計三天後電話追蹤。',
+            updatedAt: Date.now() - 30000
+          }
+        ];
+        saveToStorage();
+      }
+      renderApp();
+    }
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(owners));
+    }
+
+    function showToast(message, isError = false) {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      document.getElementById('toastMessage').textContent = message;
+      
+      if (isError) {
+        icon.className = 'fa-solid fa-circle-exclamation text-rose-400';
+      } else {
+        icon.className = 'fa-solid fa-circle-check text-emerald-400';
+      }
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    window.setFilter = function(status) {
+      currentFilter = status;
+      
+      document.querySelectorAll('.stat-card').forEach(card => {
+        card.classList.remove('border-blue-500', 'bg-blue-50/30');
+        card.classList.add('border-transparent');
+      });
+      const activeStatCard = document.getElementById(`stat-${status}`);
+      if (activeStatCard) {
+        activeStatCard.classList.remove('border-transparent');
+        activeStatCard.classList.add('border-blue-500', 'bg-blue-50/30');
+      }
+
+      document.querySelectorAll('.filter-tab').forEach(tab => {
+        if (tab.dataset.filter === status) {
+          tab.className = 'filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-blue-600 text-white transition';
+        } else {
+          tab.className = 'filter-tab px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap bg-gray-100 text-gray-700 hover:bg-gray-200 transition';
+        }
+      });
+
+      renderList();
+    };
+
+    window.handleSearch = function(val) {
+      searchQuery = val.trim().toLowerCase();
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (searchQuery.length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+      renderList();
+    };
+
+    window.clearSearch = function() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      window.handleSearch('');
+    };
+
+    window.resetFilters = function() {
+      window.clearSearch();
+      window.setFilter('ALL');
+    };
+
+    function updateStats() {
+      const counts = {
+        ALL: owners.length,
+        TO_VISIT: owners.filter(o => o.status === 'TO_VISIT').length,
+        VISITED: owners.filter(o => o.status === 'VISITED').length,
+        REVISIT: owners.filter(o => o.status === 'REVISIT').length,
+        TO_MAIL: owners.filter(o => o.status === 'TO_MAIL').length,
+        MAILED: owners.filter(o => o.status === 'MAILED').length
+      };
+
+      const totalVisits = owners.reduce((sum, o) => sum + (Number(o.visitCount) || 0), 0);
+      const totalMails = owners.reduce((sum, o) => sum + (Number(o.mailCount) || 0), 0);
+
+      Object.keys(counts).forEach(key => {
+        const el = document.getElementById(`count-${key}`);
+        if (el) el.textContent = counts[key];
+      });
+
+      const totalInteractionsEl = document.getElementById('total-interactions');
+      if (totalInteractionsEl) {
+        totalInteractionsEl.textContent = `累計 ${totalVisits} 訪 / ${totalMails} 信`;
+      }
+    }
+
+    function renderList() {
+      const container = document.getElementById('ownerListContainer');
+      const emptyState = document.getElementById('emptyState');
+
+      const filtered = owners.filter(owner => {
+        const matchesStatus = currentFilter === 'ALL' || owner.status === currentFilter;
+        const matchesSearch = !searchQuery || 
+          (owner.name && owner.name.toLowerCase().includes(searchQuery)) ||
+          (owner.community && owner.community.toLowerCase().includes(searchQuery)) ||
+          (owner.address && owner.address.toLowerCase().includes(searchQuery)) ||
+          (owner.phone && owner.phone.toLowerCase().includes(searchQuery)) ||
+          (owner.notes && owner.notes.toLowerCase().includes(searchQuery));
+        return matchesStatus && matchesSearch;
+      });
+
+      filtered.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+      if (filtered.length === 0) {
+        container.innerHTML = '';
+        container.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      container.classList.remove('hidden');
+
+      container.innerHTML = filtered.map(owner => {
+        const cfg = STATUS_CONFIG[owner.status] || STATUS_CONFIG.TO_VISIT;
+        const vCount = Number(owner.visitCount) || 0;
+        const mCount = Number(owner.mailCount) || 0;
+        
+        let quickActionButtons = '';
+        if (owner.status === 'TO_VISIT') {
+          quickActionButtons = `
+            <button onclick="quickChangeStatus('${owner.id}', 'VISITED', true)" class="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1">
+              <i class="fa-solid fa-check"></i><span>標記已拜訪 (+1)</span>
+            </button>
+            <button onclick="quickChangeStatus('${owner.id}', 'TO_MAIL', false)" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 py-1.5 px-2.5 rounded-lg text-xs font-medium transition" title="改為待寄信">
+              <i class="fa-solid fa-envelope"></i>
+            </button>
+          `;
+        } else if (owner.status === 'VISITED') {
+          quickActionButtons = `
+            <button onclick="quickChangeStatus('${owner.id}', 'REVISIT', false)" class="flex-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1">
+              <i class="fa-solid fa-rotate-right"></i><span>列入可再次拜訪</span>
+            </button>
+            <button onclick="quickChangeStatus('${owner.id}', 'TO_MAIL', false)" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 py-1.5 px-2.5 rounded-lg text-xs font-medium transition" title="轉為待寄信">
+              <i class="fa-solid fa-envelope"></i>
+            </button>
+          `;
+        } else if (owner.status === 'REVISIT') {
+          quickActionButtons = `
+            <button onclick="quickChangeStatus('${owner.id}', 'VISITED', true)" class="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1">
+              <i class="fa-solid fa-check-double"></i><span>再次拜訪完成 (+1)</span>
+            </button>
+            <button onclick="quickChangeStatus('${owner.id}', 'TO_MAIL', false)" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 py-1.5 px-2.5 rounded-lg text-xs font-medium transition" title="轉為待寄信">
+              <i class="fa-solid fa-envelope"></i>
+            </button>
+          `;
+        } else if (owner.status === 'TO_MAIL') {
+          quickActionButtons = `
+            <button onclick="quickChangeStatus('${owner.id}', 'MAILED', true)" class="flex-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1">
+              <i class="fa-solid fa-paper-plane"></i><span>標記已寄信 (+1)</span>
+            </button>
+            <button onclick="quickChangeStatus('${owner.id}', 'REVISIT', false)" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 py-1.5 px-2.5 rounded-lg text-xs font-medium transition" title="列入可再次拜訪">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          `;
+        } else if (owner.status === 'MAILED') {
+          quickActionButtons = `
+            <button onclick="quickChangeStatus('${owner.id}', 'REVISIT', false)" class="flex-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1">
+              <i class="fa-solid fa-rotate-right"></i><span>列入可再次拜訪</span>
+            </button>
+            <button onclick="quickChangeStatus('${owner.id}', 'TO_MAIL', false)" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 py-1.5 px-2.5 rounded-lg text-xs font-medium transition" title="準備再寄一封信">
+              <i class="fa-solid fa-envelope-circle-check"></i>
+            </button>
+          `;
+        }
+
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 ${cfg.borderTop} p-5 flex flex-col justify-between card-hover">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <div>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cfg.badgeBg} mb-1.5">
+                    <i class="fa-solid ${cfg.icon} mr-1.5"></i>${cfg.label}
+                  </span>
+                  <h3 class="text-lg font-bold text-gray-900 leading-snug">${escapeHTML(owner.name)}</h3>
+                  ${owner.community ? `<p class="text-xs font-medium text-blue-600 mt-0.5"><i class="fa-solid fa-building mr-1"></i>${escapeHTML(owner.community)}</p>` : ''}
+                </div>
+                
+                <div class="flex items-center space-x-1">
+                  <button onclick="openModal('${owner.id}')" class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="編輯">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                  </button>
+                  <button onclick="confirmDeleteOwner('${owner.id}')" class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="刪除">
+                    <i class="fa-solid fa-trash-can"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 拜訪次數與寄信次數統計膠囊 -->
+              <div class="grid grid-cols-2 gap-2 mb-3">
+                <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                  <span class="text-xs font-medium text-emerald-800">
+                    <i class="fa-solid fa-shoe-prints mr-1 text-emerald-600"></i>拜訪 <strong class="text-sm font-bold">${vCount}</strong> 次
+                  </span>
+                  <div class="flex items-center space-x-1">
+                    <button onclick="adjustOwnerCount('${owner.id}', 'visitCount', -1)" class="w-5 h-5 rounded bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center" title="減少拜訪次數">-</button>
+                    <button onclick="adjustOwnerCount('${owner.id}', 'visitCount', 1)" class="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center" title="增加拜訪次數">+</button>
+                  </div>
+                </div>
+                <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                  <span class="text-xs font-medium text-indigo-800">
+                    <i class="fa-solid fa-envelope-open-text mr-1 text-indigo-600"></i>寄信 <strong class="text-sm font-bold">${mCount}</strong> 次
+                  </span>
+                  <div class="flex items-center space-x-1">
+                    <button onclick="adjustOwnerCount('${owner.id}', 'mailCount', -1)" class="w-5 h-5 rounded bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center justify-center" title="減少寄信次數">-</button>
+                    <button onclick="adjustOwnerCount('${owner.id}', 'mailCount', 1)" class="w-5 h-5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center" title="增加寄信次數">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-2 text-sm text-gray-600 mb-4">
+                <div class="flex items-start space-x-2">
+                  <i class="fa-solid fa-location-dot text-gray-400 mt-1 w-4 text-center"></i>
+                  <span class="flex-1 break-words">${escapeHTML(owner.address)}</span>
+                </div>
+                
+                ${owner.phone ? `
+                <div class="flex items-center space-x-2">
+                  <i class="fa-solid fa-phone text-gray-400 w-4 text-center"></i>
+                  <a href="tel:${escapeHTML(owner.phone)}" class="text-blue-600 hover:underline font-medium">${escapeHTML(owner.phone)}</a>
+                </div>
+                ` : ''}
+
+                <div class="flex flex-wrap gap-2 pt-1 text-xs">
+                  ${owner.visitDate ? `<span class="bg-emerald-50 text-emerald-700 px-2 py-1 rounded border border-emerald-100"><i class="fa-regular fa-calendar-check mr-1"></i>最近拜訪: ${escapeHTML(owner.visitDate)}</span>` : ''}
+                  ${owner.mailDate ? `<span class="bg-indigo-50 text-indigo-700 px-2 py-1 rounded border border-indigo-100"><i class="fa-regular fa-envelope mr-1"></i>最近寄信: ${escapeHTML(owner.mailDate)}</span>` : ''}
+                </div>
+              </div>
+
+              ${owner.notes ? `
+              <div class="bg-gray-50 rounded-lg p-3 text-xs text-gray-600 border border-gray-100 mb-4">
+                <p class="line-clamp-3 leading-relaxed">${escapeHTML(owner.notes)}</p>
+              </div>
+              ` : ''}
+            </div>
+
+            <div class="pt-3 border-t border-gray-100 flex items-center gap-2">
+              ${quickActionButtons}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderApp() {
+      updateStats();
+      renderList();
+    }
+
+    window.adjustOwnerCount = function(id, field, delta) {
+      const idx = owners.findIndex(o => o.id === id);
+      if (idx === -1) return;
+
+      const currentVal = Number(owners[idx][field]) || 0;
+      const newVal = Math.max(0, currentVal + delta);
+      if (newVal === currentVal) return;
+
+      owners[idx][field] = newVal;
+      owners[idx].updatedAt = Date.now();
+
+      if (delta > 0) {
+        if (field === 'visitCount') {
+          owners[idx].visitDate = getTodayDateString();
+        } else if (field === 'mailCount') {
+          owners[idx].mailDate = getTodayDateString();
+        }
+      }
+
+      saveToStorage();
+      renderApp();
+      const label = field === 'visitCount' ? '拜訪次數' : '寄信次數';
+      showToast(`${owners[idx].name} ${label}已更新為 ${newVal} 次`);
+    };
+
+    window.quickChangeStatus = function(id, newStatus, incrementCount) {
+      const idx = owners.findIndex(o => o.id === id);
+      if (idx === -1) return;
+
+      owners[idx].status = newStatus;
+      owners[idx].updatedAt = Date.now();
+      const today = getTodayDateString();
+
+      if (newStatus === 'VISITED') {
+        owners[idx].visitDate = today;
+        if (incrementCount) {
+          owners[idx].visitCount = (Number(owners[idx].visitCount) || 0) + 1;
+        }
+      } else if (newStatus === 'MAILED') {
+        owners[idx].mailDate = today;
+        if (incrementCount) {
+          owners[idx].mailCount = (Number(owners[idx].mailCount) || 0) + 1;
+        }
+      }
+
+      saveToStorage();
+      renderApp();
+      showToast(`已將「${owners[idx].name}」更新為【${STATUS_CONFIG[newStatus].label}】`);
+    };
+
+    window.adjustFormCount = function(inputId, delta) {
+      const input = document.getElementById(inputId);
+      const val = Math.max(0, (parseInt(input.value, 10) || 0) + delta);
+      input.value = val;
+    };
+
+    window.handleStatusSelectChange = function() {
+      const status = document.getElementById('ownerStatus').value;
+      const today = getTodayDateString();
+      const visitDateInput = document.getElementById('visitDate');
+      const mailDateInput = document.getElementById('mailDate');
+      const visitCountInput = document.getElementById('visitCount');
+      const mailCountInput = document.getElementById('mailCount');
+
+      if (status === 'VISITED') {
+        if (!visitDateInput.value) visitDateInput.value = today;
+        if ((parseInt(visitCountInput.value, 10) || 0) === 0) visitCountInput.value = 1;
+      } else if (status === 'MAILED') {
+        if (!mailDateInput.value) mailDateInput.value = today;
+        if ((parseInt(mailCountInput.value, 10) || 0) === 0) mailCountInput.value = 1;
+      }
+    };
+
+    window.openModal = function(id = null) {
+      const modal = document.getElementById('ownerModal');
+      const title = document.getElementById('modalTitle');
+      const form = document.getElementById('ownerForm');
+      form.reset();
+
+      if (id) {
+        const owner = owners.find(o => o.id === id);
+        if (!owner) return;
+        title.textContent = '編輯屋主資料';
+        document.getElementById('ownerId').value = owner.id;
+        document.getElementById('ownerName').value = owner.name;
+        document.getElementById('ownerPhone').value = owner.phone || '';
+        document.getElementById('communityName').value = owner.community || '';
+        document.getElementById('ownerStatus').value = owner.status;
+        document.getElementById('ownerAddress').value = owner.address;
+        document.getElementById('visitCount').value = Number(owner.visitCount) || 0;
+        document.getElementById('mailCount').value = Number(owner.mailCount) || 0;
+        document.getElementById('visitDate').value = owner.visitDate || '';
+        document.getElementById('mailDate').value = owner.mailDate || '';
+        document.getElementById('ownerNotes').value = owner.notes || '';
+      } else {
+        title.textContent = '新增屋主紀錄';
+        document.getElementById('ownerId').value = '';
+        document.getElementById('visitCount').value = 0;
+        document.getElementById('mailCount').value = 0;
+        if (currentFilter !== 'ALL') {
+          document.getElementById('ownerStatus').value = currentFilter;
+          window.handleStatusSelectChange();
+        }
+      }
+
+      modal.classList.remove('hidden');
+    };
+
+    window.closeModal = function() {
+      document.getElementById('ownerModal').classList.add('hidden');
+    };
+
+    window.saveOwner = function(e) {
+      e.preventDefault();
+      const id = document.getElementById('ownerId').value;
+      const status = document.getElementById('ownerStatus').value;
+      const today = getTodayDateString();
+      
+      let visitDate = document.getElementById('visitDate').value;
+      let mailDate = document.getElementById('mailDate').value;
+      let visitCount = Math.max(0, parseInt(document.getElementById('visitCount').value, 10) || 0);
+      let mailCount = Math.max(0, parseInt(document.getElementById('mailCount').value, 10) || 0);
+
+      if (status === 'VISITED') {
+        if (!visitDate) visitDate = today;
+        if (visitCount === 0) visitCount = 1;
+      }
+      if (status === 'MAILED') {
+        if (!mailDate) mailDate = today;
+        if (mailCount === 0) mailCount = 1;
+      }
+
+      const ownerData = {
+        name: document.getElementById('ownerName').value.trim(),
+        phone: document.getElementById('ownerPhone').value.trim(),
+        community: document.getElementById('communityName').value.trim(),
+        status: status,
+        address: document.getElementById('ownerAddress').value.trim(),
+        visitCount: visitCount,
+        mailCount: mailCount,
+        visitDate: visitDate,
+        mailDate: mailDate,
+        notes: document.getElementById('ownerNotes').value.trim(),
+        updatedAt: Date.now()
+      };
+
+      if (id) {
+        const idx = owners.findIndex(o => o.id === id);
+        if (idx !== -1) {
+          owners[idx] = { ...owners[idx], ...ownerData };
+          showToast('屋主資料已更新');
+        }
+      } else {
+        owners.unshift({
+          id: String(Date.now()),
+          ...ownerData
+        });
+        showToast('已成功新增屋主紀錄');
+      }
+
+      saveToStorage();
+      renderApp();
+      window.closeModal();
+    };
+
+    window.confirmDeleteOwner = function(id) {
+      ownerIdToDelete = id;
+      document.getElementById('deleteModal').classList.remove('hidden');
+    };
+
+    window.closeDeleteModal = function() {
+      ownerIdToDelete = null;
+      document.getElementById('deleteModal').classList.add('hidden');
+    };
+
+    document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+      if (ownerIdToDelete) {
+        owners = owners.filter(o => o.id !== ownerIdToDelete);
+        saveToStorage();
+        renderApp();
+        showToast('已刪除該筆屋主紀錄');
+      }
+      window.closeDeleteModal();
+    });
+
+    window.exportToJSON = function() {
+      if (owners.length === 0) {
+        showToast('目前沒有資料可備份', true);
+        return;
+      }
+
+      const backupPayload = {
+        app: 'owner_visit_mail_tracker',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        totalRecords: owners.length,
+        data: owners
+      };
+
+      const jsonString = JSON.stringify(backupPayload, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `屋主追蹤系統備份_${getTodayDateString()}.json`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`已成功下載 JSON 備份檔（共 ${owners.length} 筆）`);
+    };
+
+    window.triggerJSONImport = function() {
+      const fileInput = document.getElementById('jsonFileInput');
+      fileInput.value = '';
+      fileInput.click();
+    };
+
+    window.handleJSONFileSelect = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          let rawList = [];
+
+          if (Array.isArray(parsed)) {
+            rawList = parsed;
+          } else if (parsed && Array.isArray(parsed.data)) {
+            rawList = parsed.data;
+          } else {
+            throw new Error('無效的備份檔結構');
+          }
+
+          if (rawList.length === 0) {
+            showToast('備份檔中沒有任何屋主紀錄', true);
+            return;
+          }
+
+          pendingImportData = rawList.map((item, idx) => normalizeOwnerRecord(item, idx));
+
+          const exportDateStr = parsed.exportedAt
+            ? `備份時間：${new Date(parsed.exportedAt).toLocaleString('zh-TW')}｜`
+            : '';
+          document.getElementById('importSummaryText').textContent = `${exportDateStr}檔案內含 ${pendingImportData.length} 筆屋主紀錄`;
+          document.getElementById('currentCountText').textContent = owners.length;
+          document.getElementById('importModal').classList.remove('hidden');
+        } catch (err) {
+          showToast('JSON 格式錯誤，請確認選擇正確的備份檔', true);
+        }
+      };
+      reader.onerror = function() {
+        showToast('讀取檔案失敗，請重試', true);
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+
+    window.executeJSONImport = function(mode) {
+      if (!pendingImportData || pendingImportData.length === 0) {
+        window.closeImportModal();
+        return;
+      }
+
+      if (mode === 'REPLACE') {
+        owners = [...pendingImportData];
+        saveToStorage();
+        renderApp();
+        showToast(`已覆蓋還原 ${owners.length} 筆屋主資料！`);
+      } else if (mode === 'MERGE') {
+        const ownerMap = new Map();
+        owners.forEach(o => ownerMap.set(o.id, o));
+        
+        let addedCount = 0;
+        let updatedCount = 0;
+
+        pendingImportData.forEach(item => {
+          if (ownerMap.has(item.id)) {
+            updatedCount++;
+          } else {
+            addedCount++;
+          }
+          ownerMap.set(item.id, item);
+        });
+
+        owners = Array.from(ownerMap.values());
+        saveToStorage();
+        renderApp();
+        showToast(`合併完成！新增 ${addedCount} 筆、更新 ${updatedCount} 筆`);
+      }
+
+      window.closeImportModal();
+    };
+
+    window.closeImportModal = function() {
+      pendingImportData = null;
+      document.getElementById('importModal').classList.add('hidden');
+    };
+
+    window.exportToCSV = function() {
+      if (owners.length === 0) {
+        showToast('目前沒有資料可匯出', true);
+        return;
+      }
+
+      const headers = ['屋主姓名', '聯絡電話', '社區名稱', '目前狀態', '拜訪次數', '寄信次數', '地址', '最近拜訪日期', '最近寄信日期', '開發備註'];
+      const rows = owners.map(o => [
+        `"${(o.name || '').replace(/"/g, '""')}"`,
+        `"${(o.phone || '').replace(/"/g, '""')}"`,
+        `"${(o.community || '').replace(/"/g, '""')}"`,
+        `"${STATUS_CONFIG[o.status] ? STATUS_CONFIG[o.status].label : o.status}"`,
+        `"${Number(o.visitCount) || 0}"`,
+        `"${Number(o.mailCount) || 0}"`,
+        `"${(o.address || '').replace(/"/g, '""')}"`,
+        `"${o.visitDate || ''}"`,
+        `"${o.mailDate || ''}"`,
+        `"${(o.notes || '').replace(/"/g, '""').replace(/\n/g, ' ')}"`
+      ]);
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `屋主拜訪與信件追蹤_${getTodayDateString()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('CSV 報表匯出成功！');
+    };
+
+    document.addEventListener('DOMContentLoaded', initData);
+  </script>
+</body>
+</html>
